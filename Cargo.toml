@@ -4,3 +4,9 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+serde = {  version = "1", features = ["derive"] }
+toasty = { version = "0.7", features = ["sqlite"] }
+tokio = { version = "1.51.1", features = ["rt-multi-thread", "macros"] }
+topcoat = { version = "0.5.0", features = [] }
+
+
