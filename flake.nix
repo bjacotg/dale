@@ -33,6 +33,23 @@
           cargoHash = "sha256-9KeF31rlUp5EuirfvIN7Cs0KUuZFvirYyQWFB4Ud5CE=";
           doCheck = false;
         };
+        cargo-topcoat-fmt = pkgs.writeShellApplication {
+          name = "cargo-topcoat-fmt";
+
+          runtimeInputs = with pkgs; [
+            cargo
+            rustfmt
+            topcoat-cli
+            coreutils
+          ];
+
+          text = ''
+            #!/usr/bin/env bash
+            set -eo pipefail
+
+            topcoat fmt --stdin 2>/dev/null | rustfmt --edition=2024 2>/dev/null
+          '';
+        };
       in
       {
         devShells.default = pkgs.mkShell {
@@ -42,6 +59,8 @@
             clippy
             topcoat-cli
             rust-analyzer
+            cargo-topcoat-fmt
+            rustfmt
           ];
 
           buildInputs = [
