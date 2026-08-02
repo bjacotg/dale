@@ -47,4 +47,4 @@ This repository is licensed under GPL v3.
 - [] Package it for deployment
 - [] Add some CI/CD
 - [] Add a FAQ
-
+- [] Style it a bit better
