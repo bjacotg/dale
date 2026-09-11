@@ -21,13 +21,13 @@ use topcoat::{
     asset::{AssetBundle, RouterBuilderAssetExt},
     context::{Cx, app_context},
     router::{
-        Router, RouterBuilderDiscoverExt,
+        Router, RouterBuilderDiscoverExt, Slot,
         content::Form,
-        error::{SeeOther, see_other},
+        error::{RouterErrorExt, SeeOther, see_other},
         layout, page, path_param, route,
     },
-    runtime::{Event, Signal, shard},
-    view::{View, component, view},
+    runtime::{Event, RouterBuilderRuntimeExt, Signal, shard, signal},
+    view::{Child, View, component, view},
 };
 
 #[tokio::main]
@@ -54,8 +54,9 @@ async fn main() {
     topcoat::start(
         Router::builder()
             .discover()
+            .runtime()
             .app_context(db)
-            .assets(AssetBundle::load_dir("target/assets").unwrap())
+            .assets(AssetBundle::load().unwrap())
             .build(),
     )
     .await
@@ -90,8 +91,8 @@ impl Friend {
 }
 
 #[layout("/")]
-async fn root(slot: Result) -> Result {
-    view! {
+async fn root(slot: Slot<'_>) -> Result<impl View> {
+    Ok(view! {
         <!DOCTYPE html>
         <html>
             <head>
@@ -103,14 +104,14 @@ async fn root(slot: Result) -> Result {
                     href="https://cdn.jsdelivr.net/npm/bulma@1.0.4/css/bulma.min.css"
                 >
             </head>
-            <body class="">navbar((slot?))</body>
+            <body class="">navbar((slot))</body>
         </html>
-    }
+    })
 }
 
 #[component]
-async fn new_friend_form(active_signal: &Signal<bool>) -> Result {
-    view! {
+async fn new_friend_form(active_signal: Signal<bool>) -> Result<impl View> {
+    Ok(view! {
         <div :class=$(if active_signal.get() { "modal is-active" } else { "modal" })>
             <div class="modal-background"></div>
             <header class="modal-card-head">
@@ -149,13 +150,13 @@ async fn new_friend_form(active_signal: &Signal<bool>) -> Result {
                 </form>
             </div>
         </div>
-    }
+    })
 }
 
 #[component]
-async fn search(active_signal: &Signal<bool>) -> Result {
-    view! {
-        signal search_query = String::new();
+async fn search(cx: &Cx, active_signal: Signal<bool>) -> Result<impl View> {
+    let search_query = signal(cx, String::new);
+    Ok(view! {
         <div :class=$(if active_signal.get() { "modal is-active" } else { "modal" })>
             <div class="modal-background"></div>
             <header class="modal-card-head">
@@ -180,15 +181,14 @@ async fn search(active_signal: &Signal<bool>) -> Result {
                 </section>
             </div>
         </div>
-    }
+    })
 }
 
 #[component]
-async fn navbar(child: View) -> Result {
-    view! {
-        signal new_friend_active = false;
-        signal search_active = false;
-
+async fn navbar(cx: &Cx, child: Child<'_>) -> Result<impl View> {
+    let new_friend_active = signal(cx, || false);
+    let search_active = signal(cx, || false);
+    Ok(view! {
         <nav class="navbar" role="navigation" aria-label="main navigation">
             <div class="navbar-brand">
                 <a class="navbar-item has-text-primary is-large" href="/">"DALE"</a>
@@ -212,11 +212,11 @@ async fn navbar(child: View) -> Result {
             new_friend_form(active_signal: new_friend_active)
             search(active_signal: search_active)
         </main>
-    }
+    })
 }
 
 #[shard]
-async fn friends_list(cx: &Cx, query: String) -> Result {
+async fn friends_list(cx: &Cx, query: String) -> Result<impl View> {
     let like_pattern = format!("%{query}%");
     let friends = Friend::all()
         .filter(
@@ -229,7 +229,7 @@ async fn friends_list(cx: &Cx, query: String) -> Result {
         .order_by(Friend::fields().id().asc())
         .exec(&mut db(cx))
         .await?;
-    view! {
+    Ok(view! {
         <div class="panel">
             for p in friends {
                 <div class="panel-block py-3">
@@ -239,23 +239,22 @@ async fn friends_list(cx: &Cx, query: String) -> Result {
                 </div>
             }
         </div>
-    }
+    })
 }
 
 #[page("/")]
-async fn home() -> Result {
-    view! { <p>"TODO dashboard"</p> }
+async fn home() -> Result<impl View> {
+    Ok(view! { <p>"TODO dashboard"</p> })
 }
 
-#[path_param(error = bad_request("Friend ID must be a number"))]
-struct FriendId(u64);
+path_param!(friend_id: u64);
 
 #[page("/friend/{friend_id}")]
-async fn friend(cx: &Cx) -> Result {
-    let friend_id = path_param::<FriendId>(cx)?;
+async fn friend(cx: &Cx) -> Result<impl View> {
+    let friend_id = path_param::<FriendId>(cx).ok_or_not_found()?;
 
     let friend = Friend::get_by_id(&mut db(cx), friend_id).await?;
-    view! { <p>(friend.full_name())</p> }
+    Ok(view! { <p>(friend.full_name())</p> })
 }
 // -----------------------
 // API routes

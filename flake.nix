@@ -22,45 +22,38 @@
         pkgs = import nixpkgs {
           inherit system overlays;
         };
-        topcoat-cli = pkgs.rustPlatform.buildRustPackage rec {
+        latestNightly = pkgs.rust-bin.selectLatestNightlyWith (
+          toolchain:
+          toolchain.default.override {
+            extensions = [
+              "rust-src"
+              "rust-analyzer"
+            ];
+          }
+        );
+
+        nightlyRustPlatform = pkgs.makeRustPlatform {
+          cargo = latestNightly;
+          rustc = latestNightly;
+        };
+
+        topcoat-cli = nightlyRustPlatform.buildRustPackage rec {
           pname = "topcoat-cli";
-          version = "0.5.0";
+          version = "0.11.0";
 
           src = pkgs.fetchCrate {
             inherit pname version;
-            hash = "sha256-Z/Z9KCIj6M36MvKOpC3b0S24MPpov2nQCdNCg1Fp98U=";
+            hash = "sha256-x9hEjO3Zx+o/onCwmIAD6uVJ+DJHaJV9KUBnDNFlS5U=";
           };
-          cargoHash = "sha256-9KeF31rlUp5EuirfvIN7Cs0KUuZFvirYyQWFB4Ud5CE=";
+          cargoHash = "sha256-udepDW8t6mM2CSPdCFVdffY7n8ZsgiHtOAZMOUTEhz0=";
           doCheck = false;
-        };
-        cargo-topcoat-fmt = pkgs.writeShellApplication {
-          name = "cargo-topcoat-fmt";
-
-          runtimeInputs = with pkgs; [
-            cargo
-            rustfmt
-            topcoat-cli
-            coreutils
-          ];
-
-          text = ''
-            #!/usr/bin/env bash
-            set -eo pipefail
-
-            topcoat fmt --stdin 2>/dev/null | rustfmt --edition=2024 2>/dev/null
-          '';
         };
       in
       {
         devShells.default = pkgs.mkShell {
-          nativeBuildInputs = with pkgs; [
-            rustc
-            cargo
-            clippy
+          nativeBuildInputs = [
+            latestNightly
             topcoat-cli
-            rust-analyzer
-            cargo-topcoat-fmt
-            rustfmt
           ];
 
           buildInputs = [
