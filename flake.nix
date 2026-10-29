@@ -54,7 +54,12 @@
           nativeBuildInputs = [
             latestNightly
             topcoat-cli
+            pkgs.tailwindcss_4
           ];
+
+          shellHook = ''
+            export TAILWIND_PATH="${pkgs.tailwindcss_4}/bin/tailwindcss"
+          '';
 
           buildInputs = [
           ];

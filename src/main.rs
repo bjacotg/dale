@@ -14,12 +14,16 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+#[allow(dead_code)]
+mod components;
+
 use serde::Deserialize;
 use toasty::Db;
 use topcoat::{
     Result,
     asset::{AssetBundle, RouterBuilderAssetExt},
     context::{Cx, app_context},
+    font::fontsource::fontsource_font,
     router::{
         Router, RouterBuilderDiscoverExt, Slot,
         content::Form,
@@ -27,8 +31,11 @@ use topcoat::{
         layout, page, path_param, route,
     },
     runtime::{Event, RouterBuilderRuntimeExt, Signal, shard, signal},
-    view::{Child, View, component, view},
+    tailwind,
+    view::{Child, View, attributes, class, component, element_id, view},
 };
+
+use crate::components::{button::*, dialog::*, field, input::*, navigation_menu::*};
 
 #[tokio::main]
 async fn main() {
@@ -46,6 +53,24 @@ async fn main() {
         first_name: "Bastien",
         nickname: "BJG",
         last_name: "Jacot-Guillarmod"
+    })
+    .exec(&mut db)
+    .await
+    .unwrap();
+
+    toasty::create!(Friend {
+        first_name: "Georges",
+        nickname: "LHLPCDM",
+        last_name: "Abitbol"
+    })
+    .exec(&mut db)
+    .await
+    .unwrap();
+
+    toasty::create!(Friend {
+        first_name: "Peter",
+        nickname: "et",
+        last_name: "Steven"
     })
     .exec(&mut db)
     .await
@@ -96,60 +121,83 @@ async fn root(slot: Slot<'_>) -> Result<impl View> {
         <!DOCTYPE html>
         <html>
             <head>
+                <meta charset="utf-8">
+                <meta name="viewport" content="width=device-width, initial-scale=1">
                 <title>"Dale"</title>
                 topcoat::runtime::script()
                 topcoat::dev::script()
-                <link
-                    rel="stylesheet"
-                    href="https://cdn.jsdelivr.net/npm/bulma@1.0.4/css/bulma.min.css"
-                >
+                topcoat::font::link(font: fontsource_font!(GEIST))
+                <link rel="stylesheet" href=(tailwind::stylesheet!())>
             </head>
-            <body class="">navbar((slot))</body>
+            <body>navbar((slot))</body>
         </html>
     })
 }
 
 #[component]
-async fn new_friend_form(active_signal: Signal<bool>) -> Result<impl View> {
+async fn new_friend_form(cx: &Cx, active_signal: Signal<bool>) -> Result<impl View> {
     Ok(view! {
-        <div :class=$(if active_signal.get() { "modal is-active" } else { "modal" })>
-            <div class="modal-background"></div>
-            <header class="modal-card-head">
-                <p class="modal-card-title">"Add new friend"</p>
-                <button
-                    class="delete is-large"
-                    aria-label="close"
-                    @click=$(|_e| active_signal.set(false))
-                ></button>
-            </header>
-            <div class="modal-card">
-                <form method="post" action="/add_friend">
-                    <section class="modal-card-body">
-                        <div class="field">
-                            <label for="first_name" class="label">"First name:"</label>
-                            <div class="control">
-                                <input type="text" name="first_name" class="input">
-                            </div>
-                        </div>
-                        <div class="field">
-                            <label for="nickname" class="label">"Nickname:"</label>
-                            <div class="control">
-                                <input type="text" name="nickname" class="input">
-                            </div>
-                        </div>
-                        <div class="field">
-                            <label for="last_name" class="label">"Last name:"</label>
-                            <div class="control">
-                                <input type="text" name="last_name" class="input">
-                            </div>
-                        </div>
-                    </section>
-                    <footer class="modal-card-foot">
-                        <button class="button is-primary" type="submit">"Add"</button>
-                    </footer>
+        let title_id = element_id(cx);
+        let form = element_id(cx);
+        let first_name = element_id(cx);
+        let nickname = element_id(cx);
+        let last_name = element_id(cx);
+        dialog(
+            open: $(active_signal.get()),
+            attrs: attributes! { aria-labelledby=(&title_id) },
+            dialog_content(
+                dialog_header(
+                    dialog_title(attrs: attributes! { id=(&title_id) }, "New friend")
+                )
+
+                <form id=(&form) method="post" action="/add_friend">
+                    field::field_group(
+                        field::field(
+                            field::field_label(
+                                attrs: attributes! { for=(&first_name) },
+                                "First name"
+                            )
+                            input(
+                                attrs: attributes! { id=(&first_name) name="first_name" type="text" }
+                            )
+                        )
+                        field::field(
+                            field::field_label(
+                                attrs: attributes! { for=(&nickname) },
+                                "Nickname"
+                            )
+                            input(
+                                attrs: attributes! { id=(&nickname) name="nickname" type="text" }
+                            )
+                        )
+                        field::field(
+                            field::field_label(
+                                attrs: attributes! { for=(&last_name) },
+                                "Last name"
+                            )
+                            input(
+                                attrs: attributes! { id=(&last_name) name="last_name" type="text" }
+                            )
+                        )
+                    )
                 </form>
-            </div>
-        </div>
+                dialog_footer(
+                    button(
+                        variant: ButtonVariant::Ghost,
+                        attrs: attributes! {
+                            type="button"
+                            @click=$(|_e: Event| active_signal.set(false))
+                        },
+                        "Cancel"
+                    )
+                    button(
+                        variant: ButtonVariant::Primary,
+                        attrs: attributes! { type="submit" form=(&form) },
+                        "New"
+                    )
+                )
+            )
+        )
     })
 }
 
@@ -157,30 +205,36 @@ async fn new_friend_form(active_signal: Signal<bool>) -> Result<impl View> {
 async fn search(cx: &Cx, active_signal: Signal<bool>) -> Result<impl View> {
     let search_query = signal(cx, String::new);
     Ok(view! {
-        <div :class=$(if active_signal.get() { "modal is-active" } else { "modal" })>
-            <div class="modal-background"></div>
-            <header class="modal-card-head">
-                <p class="modal-card-title">"Search"</p>
-                <button
-                    class="delete is-large"
-                    aria-label="close"
-                    @click=$(|_e| active_signal.set(false))
-                ></button>
-            </header>
-            <div class="modal-card">
-                <section class="modal-card-body">
-                    <div class="control">
-                        <input
-                            @input=$(|e: Event| search_query.set(e.target.value))
-                            class="input is-primary"
-                            type="text"
-                            placeholder="Primary input"
-                        />
-                    </div>
-                    friends_list(query: $(search_query.get()))
-                </section>
-            </div>
-        </div>
+        let title_id = element_id(cx);
+        dialog(
+            open: $(active_signal.get()),
+            attrs: attributes! { aria-labelledby=(&title_id) },
+            dialog_content(
+                dialog_header(
+                    dialog_title(attrs: attributes! { id=(&title_id) }, "Search")
+                )
+                input(
+                    attrs: attributes! {
+                        @input=$(|e: Event| search_query.set(e.target.value))
+                        name="search"
+                        type="search"
+                        placeholder="Search friends..."
+                        aria-label="Search friends"
+                    }
+                )
+                friends_list(query: $(search_query.get()))
+                dialog_footer(
+                    button(
+                        variant: ButtonVariant::Ghost,
+                        attrs: attributes! {
+                            type="button"
+                            @click=$(|_e: Event| active_signal.set(false))
+                        },
+                        "Close"
+                    )
+                )
+            )
+        )
     })
 }
 
@@ -188,30 +242,56 @@ async fn search(cx: &Cx, active_signal: Signal<bool>) -> Result<impl View> {
 async fn navbar(cx: &Cx, child: Child<'_>) -> Result<impl View> {
     let new_friend_active = signal(cx, || false);
     let search_active = signal(cx, || false);
+
     Ok(view! {
-        <nav class="navbar" role="navigation" aria-label="main navigation">
-            <div class="navbar-brand">
-                <a class="navbar-item has-text-primary is-large" href="/">"DALE"</a>
-            </div>
-
-            <div class="navbar-menu">
-                <div class="navbar-start">
-                    <a class="navbar-item" @click=$(|_e| search_active.set(true))>
-                        "Search"
-                    </a>
-
-                    <a class="navbar-item" @click=$(|_e| new_friend_active.set(true))>
-                        "New"
-                    </a>
-                </div>
-            </div>
-        </nav>
-
-        <main class="section">
-            (child)
-            new_friend_form(active_signal: new_friend_active)
-            search(active_signal: search_active)
-        </main>
+        <div
+            @keydown=$(move |e: Event| {
+                if e.key == "Escape" {
+                    search_active.set(false);
+                    new_friend_active.set(false);
+                }
+            })
+        >
+            <header class="border-b border-border px-6 py-2">
+                navigation_menu(
+                    attrs: attributes! { aria-label="Main navigation" },
+                    navigation_menu_list(
+                        navigation_menu_item(
+                            navigation_menu_link(
+                                variant: NavigationMenuLinkVariant::Trigger,
+                                attrs: attributes! { href="/" class="font-semibold text-foreground" },
+                                "DALE"
+                            )
+                        )
+                        navigation_menu_item(
+                            <button
+                                type="button"
+                                class=(navigation_menu_link_variants(
+                                    NavigationMenuLinkVariant::Trigger,
+                                ))
+                                @click=$(|_e: Event| new_friend_active.set(true))
+                            >
+                                "New"
+                            </button>
+                        )
+                        navigation_menu_item(
+                            <button
+                                type="button"
+                                class=(navigation_menu_link_variants(
+                                    NavigationMenuLinkVariant::Trigger,
+                                ))
+                                @click=$(|_e: Event| search_active.set(true))
+                            >
+                                "Search"
+                            </button>
+                        )
+                    )
+                )
+            </header>
+            new_friend_form(active_signal: new_friend_active.clone())
+            search(active_signal: search_active.clone())
+            <main class="mx-auto max-w-5xl p-6">(child)</main>
+        </div>
     })
 }
 
@@ -230,13 +310,23 @@ async fn friends_list(cx: &Cx, query: String) -> Result<impl View> {
         .exec(&mut db(cx))
         .await?;
     Ok(view! {
-        <div class="panel">
-            for p in friends {
-                <div class="panel-block py-3">
-                    <a class="" href=(format!("/friend/{}", p.id))>
-                        <strong>(p.full_name())</strong>
+        <div class="flex max-h-80 flex-col gap-1 overflow-y-auto">
+            if friends.is_empty() {
+                <p class="px-2 py-4 text-center text-sm text-muted-foreground">
+                    "No friends found."
+                </p>
+            } else {
+                for p in friends {
+                    <a
+                        href=(format!("/friend/{}", p.id))
+                        class=(class!(
+                            button_variants(ButtonVariant::Ghost, ButtonSize::Md),
+                            "w-full justify-start",
+                        ))
+                    >
+                        (p.full_name())
                     </a>
-                </div>
+                }
             }
         </div>
     })
