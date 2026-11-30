@@ -1,0 +1,13 @@
+# Dale configuration example.
+# Copy to dale.toml and pass via: dale --config dale.toml
+
+[server]
+host = "127.0.0.1"
+port = 3000
+
+[database]
+url = "sqlite:dale.db"
+seed = false
+
+[reminders]
+window_days = 60

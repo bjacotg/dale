@@ -1,0 +1,68 @@
+// Dale
+// Copyright (C) 2026  bjacotg@gmail.com
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+use toasty::Db;
+use topcoat::context::{Cx, app_context};
+
+use crate::{config::DatabaseConfig, models::friend::Friend};
+
+pub const DEFAULT_DATABASE_URL: &str = "sqlite::memory:";
+
+pub async fn connect(url: &str) -> toasty::Result<Db> {
+    let db = Db::builder()
+        .models(toasty::models!(crate::*))
+        .connect(url)
+        .await?;
+    db.push_schema().await?;
+    Ok(db)
+}
+
+pub async fn connect_with_config(cfg: &DatabaseConfig) -> toasty::Result<Db> {
+    let mut db = connect(&cfg.url).await?;
+
+    if cfg.seed && Friend::all().count().exec(&mut db).await? == 0 {
+        seed_dev_data(&mut db).await?;
+    }
+
+    Ok(db)
+}
+
+async fn seed_dev_data(db: &mut Db) -> toasty::Result<()> {
+    let samples = [
+        ("Bastien", "BJG", "Jacot-Guillarmod"),
+        ("Georges", "LHLPCDM", "Abitbol"),
+        ("Peter", "et", "Steven"),
+    ];
+
+    for (first_name, nickname, last_name) in samples {
+        toasty::create!(Friend {
+            first_name,
+            nickname,
+            last_name,
+        })
+        .exec(db)
+        .await?;
+    }
+
+    Ok(())
+}
+
+// Toasty statements borrow the handle mutably, so each handler clones the
+// shared `Db` (a cheap handle to the underlying connection pool) out of app
+// context.
+pub fn from_cx(cx: &Cx) -> Db {
+    app_context::<Db>(cx).clone()
+}

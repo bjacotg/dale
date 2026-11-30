@@ -26,3 +26,9 @@ rustc-ice-*.txt
 # Direnv
 .direnv
 .envrc
+
+# Local configuration & SQLite databases
+dale.toml
+*.db
+*.db-shm
+*.db-wal
