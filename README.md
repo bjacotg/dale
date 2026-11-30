@@ -3,8 +3,11 @@
 Simple PRM to self-host.
 
 ## Features
-- Add, view, search, edit, and delete friends.
-- Configurable SQLite database via `DATABASE_URL` (defaults to an in-memory database seeded with sample friends).
+- Add, view, search, edit, and delete friends with birthday, location, and notes.
+- Track bidirectional relationships between friends (including inverse labels like Parent/Child).
+- Log one-off and annual recurring events per friend and browse all events at `/events`.
+- Home dashboard with upcoming birthday/event reminders and a missing information checklist.
+- Single TOML configuration file passed via `--config <PATH>` (defaults to a seeded in-memory SQLite database when omitted).
 
 ## Quick Start / Installation
 
@@ -42,11 +45,11 @@ This repository is licensed under GPL v3.
 
 ## Roadmap
 
-- [ ] Add more details to friend
-- [ ] Add relationship tracking
-- [ ] Add events
-- [ ] Add missing information dashboard
-- [ ] Add event reminder dashboard (birthday, etc...)
+- [x] Add more details to friend
+- [x] Add relationship tracking
+- [x] Add events
+- [x] Add missing information dashboard
+- [x] Add event reminder dashboard (birthday, etc...)
 - [ ] Use a persistent database with migrations
 - [ ] Support notification through email or ntfy
 - [ ] Package it for deployment
