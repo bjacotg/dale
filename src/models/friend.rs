@@ -158,3 +158,152 @@ impl Friend {
         Ok(self)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db;
+
+    fn sample_friend(first_name: &str, nickname: &str, last_name: &str) -> Friend {
+        Friend {
+            id: 1,
+            first_name: first_name.to_owned(),
+            nickname: nickname.to_owned(),
+            last_name: last_name.to_owned(),
+        }
+    }
+
+    #[test]
+    fn full_name_formats_non_empty_parts() {
+        assert_eq!(
+            sample_friend("Bastien", "BJG", "Jacot-Guillarmod").full_name(),
+            "Bastien \"BJG\" Jacot-Guillarmod"
+        );
+        assert_eq!(
+            sample_friend("Alice", "", "Smith").full_name(),
+            "Alice Smith"
+        );
+        assert_eq!(sample_friend("Alice", "", "").full_name(), "Alice");
+        assert_eq!(sample_friend("", "Ace", "").full_name(), "\"Ace\"");
+        assert_eq!(sample_friend("", "", "Smith").full_name(), "Smith");
+        assert_eq!(
+            sample_friend("  Alice ", "  ", " Smith  ").full_name(),
+            "Alice Smith"
+        );
+    }
+
+    #[test]
+    fn validate_trims_and_rejects_blank_input() {
+        let blank = FriendInput {
+            first_name: "   ".to_owned(),
+            nickname: String::new(),
+            last_name: "\t\n".to_owned(),
+        };
+        assert!(blank.validate().is_err());
+
+        let valid = FriendInput {
+            first_name: "  Alice ".to_owned(),
+            nickname: " ".to_owned(),
+            last_name: " Smith ".to_owned(),
+        }
+        .validate()
+        .unwrap();
+        assert_eq!(
+            valid,
+            ValidatedFriendInput {
+                first_name: "Alice".to_owned(),
+                nickname: String::new(),
+                last_name: "Smith".to_owned(),
+            }
+        );
+    }
+
+    #[test]
+    fn escape_like_escapes_wildcards_and_backslash() {
+        assert_eq!(escape_like("100%_test\\x"), r"100\%\_test\\x");
+        assert_eq!(escape_like("alice"), "alice");
+    }
+
+    #[tokio::test]
+    async fn crud_and_search_against_sqlite_memory() {
+        let mut db = db::connect(db::DEFAULT_DATABASE_URL).await.unwrap();
+
+        let alice = Friend::insert(
+            &mut db,
+            FriendInput {
+                first_name: "Alice".to_owned(),
+                nickname: "Ace".to_owned(),
+                last_name: "Smith".to_owned(),
+            }
+            .validate()
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+
+        let bob = Friend::insert(
+            &mut db,
+            FriendInput {
+                first_name: "Bob".to_owned(),
+                nickname: "100%".to_owned(),
+                last_name: "Jones".to_owned(),
+            }
+            .validate()
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+
+        // list_all & find_by_id
+        let all = Friend::list_all(&mut db).await.unwrap();
+        assert_eq!(all, vec![alice, bob]);
+        assert!(
+            Friend::find_by_id(&mut db, 999_999)
+                .await
+                .unwrap()
+                .is_none()
+        );
+
+        // search matches fields, respects limit, and escapes `%`
+        let by_nick = Friend::search(&mut db, "Ace", 10).await.unwrap();
+        assert_eq!(by_nick.len(), 1);
+        assert_eq!(by_nick[0].first_name, "Alice");
+
+        let literal_percent = Friend::search(&mut db, "%", 10).await.unwrap();
+        assert_eq!(literal_percent.len(), 1);
+        assert_eq!(literal_percent[0].first_name, "Bob");
+
+        let limited = Friend::search(&mut db, "", 1).await.unwrap();
+        assert_eq!(limited.len(), 1);
+
+        // update_fields
+        let found = Friend::find_by_id(&mut db, literal_percent[0].id)
+            .await
+            .unwrap()
+            .unwrap();
+        let updated = found
+            .update_fields(
+                &mut db,
+                FriendInput {
+                    first_name: "Robert".to_owned(),
+                    nickname: "Bobby".to_owned(),
+                    last_name: "Jones".to_owned(),
+                }
+                .validate()
+                .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(updated.full_name(), "Robert \"Bobby\" Jones");
+
+        // delete_by_id
+        Friend::delete_by_id(&mut db, updated.id).await.unwrap();
+        assert!(
+            Friend::find_by_id(&mut db, updated.id)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(Friend::list_all(&mut db).await.unwrap().len(), 1);
+    }
+}
