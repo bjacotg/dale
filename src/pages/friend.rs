@@ -15,17 +15,20 @@ use crate::{
         badge::{BadgeVariant, badge},
         button::{ButtonSize, ButtonVariant, button, button_variants},
         card::{card, card_content, card_description, card_footer, card_header, card_title},
+        checkbox::checkbox,
         dialog::{
             dialog, dialog_content, dialog_description, dialog_footer, dialog_header, dialog_title,
         },
         field,
         input::input,
+        label::label,
         select::select,
         textarea::textarea,
     },
     dates::{self, format_countdown},
     db,
     models::{
+        event::{EVENT_KINDS, EventInput, FriendEvent},
         friend::{Friend, FriendInput},
         relationship::{RELATIONSHIP_KINDS, Relationship, RelationshipInput},
     },
@@ -33,6 +36,125 @@ use crate::{
 
 path_param!(friend_id: u64);
 path_param!(relationship_id: u64);
+path_param!(event_id: u64);
+
+#[page("/friends/new")]
+pub async fn new_form(cx: &Cx) -> Result<impl View> {
+    let form_id = element_id(cx);
+    let first_name_id = element_id(cx);
+    let nickname_id = element_id(cx);
+    let last_name_id = element_id(cx);
+    let birthday_id = element_id(cx);
+    let location_id = element_id(cx);
+    let notes_id = element_id(cx);
+
+    Ok(view! {
+        <div class="flex flex-col gap-6">
+            <div>
+                <a
+                    href="/"
+                    class=(button_variants(ButtonVariant::Ghost, ButtonSize::Sm))
+                >
+                    "<- All friends"
+                </a>
+            </div>
+
+            card(
+                card_header(
+                    card_title("New friend")
+                    card_description("Fill in at least one name field.")
+                )
+                card_content(
+                    <form id=(&form_id) method="post" action="/friends">
+                        field::field_group(
+                            <div class="grid gap-4 sm:grid-cols-3">
+                                field::field(
+                                    field::field_label(
+                                        attrs: attributes! { for=(&first_name_id) },
+                                        "First name"
+                                    )
+                                    input(
+                                        attrs: attributes! { id=(&first_name_id) name="first_name" type="text" }
+                                    )
+                                )
+                                field::field(
+                                    field::field_label(
+                                        attrs: attributes! { for=(&nickname_id) },
+                                        "Nickname"
+                                    )
+                                    input(
+                                        attrs: attributes! { id=(&nickname_id) name="nickname" type="text" }
+                                    )
+                                )
+                                field::field(
+                                    field::field_label(
+                                        attrs: attributes! { for=(&last_name_id) },
+                                        "Last name"
+                                    )
+                                    input(
+                                        attrs: attributes! { id=(&last_name_id) name="last_name" type="text" }
+                                    )
+                                )
+                            </div>
+                            <div class="grid gap-4 sm:grid-cols-2">
+                                field::field(
+                                    field::field_label(
+                                        attrs: attributes! { for=(&birthday_id) },
+                                        "Birthday"
+                                    )
+                                    input(
+                                        attrs: attributes! { id=(&birthday_id) name="birthday" type="date" }
+                                    )
+                                )
+                                field::field(
+                                    field::field_label(
+                                        attrs: attributes! { for=(&location_id) },
+                                        "Location"
+                                    )
+                                    input(
+                                        attrs: attributes! {
+                                            id=(&location_id)
+                                            name="location"
+                                            type="text"
+                                            placeholder="City, Country"
+                                        }
+                                    )
+                                )
+                            </div>
+                            field::field(
+                                field::field_label(
+                                    attrs: attributes! { for=(&notes_id) },
+                                    "Notes"
+                                )
+                                textarea(
+                                    attrs: attributes! {
+                                        id=(&notes_id)
+                                        name="notes"
+                                        placeholder="How you met, interests, gift ideas..."
+                                    }
+                                )
+                            )
+                        )
+                    </form>
+                )
+                card_footer(
+                    attrs: attributes! { class="justify-end" },
+                    <a
+                        href="/"
+                        class=(button_variants(ButtonVariant::Ghost, ButtonSize::Md))
+                    >
+                        "Cancel"
+                    </a>
+                    button(
+                        variant: ButtonVariant::Primary,
+                        attrs: attributes! { type="submit" form=(&form_id) },
+                        "Add friend"
+                    )
+                )
+            )
+        </div>
+    })
+}
 
 #[page("/friend/{friend_id}")]
 pub async fn show(cx: &Cx) -> Result<impl View> {
@@ -42,6 +164,7 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
         .await?
         .ok_or_not_found()?;
     let relationships = Relationship::for_friend(&mut db, friend.id).await?;
+    let events = FriendEvent::for_friend(&mut db, friend.id).await?;
     let other_friends: Vec<Friend> = Friend::list_all(&mut db)
         .await?
         .into_iter()
@@ -59,6 +182,11 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
     let rel_friend_id = element_id(cx);
     let rel_kind_id = element_id(cx);
     let rel_notes_id = element_id(cx);
+    let event_title_id = element_id(cx);
+    let event_date_id = element_id(cx);
+    let event_kind_id = element_id(cx);
+    let event_recurring_id = element_id(cx);
+    let event_notes_id = element_id(cx);
     let delete_title_id = element_id(cx);
 
     let full_name = friend.full_name();
@@ -93,8 +221,8 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         card_title((&full_name))
                         <div class="flex flex-wrap items-center gap-2">
-                            if let Some(label) = birthday_badge {
-                                badge(variant: BadgeVariant::Secondary, (label))
+                            if let Some(text) = birthday_badge {
+                                badge(variant: BadgeVariant::Secondary, (text))
                             }
                             if !missing_fields.is_empty() {
                                 badge(
@@ -337,6 +465,143 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
                 )
             )
 
+            card(
+                card_header(
+                    card_title("Events")
+                    card_description("Log catch-ups, milestones, and recurring dates.")
+                )
+                card_content(
+                    attrs: attributes! { class="flex flex-col gap-4" },
+                    if events.is_empty() {
+                        <p class="text-sm text-muted-foreground">
+                            "No events recorded yet."
+                        </p>
+                    } else {
+                        <div class="flex flex-col gap-2">
+                            for event in events {
+                                <div
+                                    class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-3 py-2"
+                                >
+                                    <div class="flex flex-col gap-1">
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <span class="text-sm font-medium">(event.title)</span>
+                                            badge(variant: BadgeVariant::Secondary, (event.kind))
+                                            if event.recurring {
+                                                badge(variant: BadgeVariant::Outline, "Annual")
+                                            }
+                                        </div>
+                                        <div
+                                            class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
+                                        >
+                                            <span>(event.date.to_string())</span>
+                                            if !event.notes.is_empty() {
+                                                <span>"-"</span>
+                                                <span>(event.notes)</span>
+                                            }
+                                        </div>
+                                    </div>
+                                    <form
+                                        method="post"
+                                        action=(format!(
+                                            "/friend/{}/events/{}/delete",
+                                            friend.id,
+                                            event.id,
+                                        ))
+                                    >
+                                        button(
+                                            variant: ButtonVariant::Ghost,
+                                            size: ButtonSize::Sm,
+                                            attrs: attributes! { type="submit" },
+                                            "Delete"
+                                        )
+                                    </form>
+                                </div>
+                            }
+                        </div>
+                    }
+
+                    <form
+                        method="post"
+                        action=(format!("/friend/{}/events", friend.id))
+                        class="border-t border-border pt-4"
+                    >
+                        <div class="grid gap-3 sm:grid-cols-2">
+                            field::field(
+                                field::field_label(
+                                    attrs: attributes! { for=(&event_title_id) },
+                                    "Title"
+                                )
+                                input(
+                                    attrs: attributes! {
+                                        id=(&event_title_id)
+                                        name="title"
+                                        type="text"
+                                        required=""
+                                        placeholder="Lunch, Anniversary, Call..."
+                                    }
+                                )
+                            )
+                            field::field(
+                                field::field_label(
+                                    attrs: attributes! { for=(&event_date_id) },
+                                    "Date"
+                                )
+                                input(
+                                    attrs: attributes! { id=(&event_date_id) name="date" type="date" required="" }
+                                )
+                            )
+                        </div>
+                        <div class="mt-3 grid gap-3 sm:grid-cols-2">
+                            field::field(
+                                field::field_label(
+                                    attrs: attributes! { for=(&event_kind_id) },
+                                    "Type"
+                                )
+                                select(
+                                    attrs: attributes! { id=(&event_kind_id) name="kind" },
+                                    for kind in EVENT_KINDS {
+                                        <option value=(*kind)>(*kind)</option>
+                                    }
+                                )
+                            )
+                            field::field(
+                                field::field_label(
+                                    attrs: attributes! { for=(&event_notes_id) },
+                                    "Notes"
+                                )
+                                input(
+                                    attrs: attributes! {
+                                        id=(&event_notes_id)
+                                        name="notes"
+                                        type="text"
+                                        placeholder="Optional context"
+                                    }
+                                )
+                            )
+                        </div>
+                        <div
+                            class="mt-3 flex flex-wrap items-center justify-between gap-3"
+                        >
+                            <div class="flex items-center gap-2">
+                                checkbox(
+                                    attrs: attributes! { id=(&event_recurring_id) name="recurring" value="true" }
+                                )
+                                label(
+                                    attrs: attributes! { for=(&event_recurring_id) },
+                                    "Remind every year"
+                                )
+                            </div>
+                            button(
+                                variant: ButtonVariant::Secondary,
+                                size: ButtonSize::Sm,
+                                attrs: attributes! { type="submit" },
+                                "Add event"
+                            )
+                        </div>
+                    </form>
+                )
+            )
+
             dialog(
                 open: $(confirm_delete.get()),
                 attrs: attributes! { aria-labelledby=(&delete_title_id) },
@@ -376,7 +641,7 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
     })
 }
 
-#[route(POST "/add_friend")]
+#[route(POST "/friends")]
 pub async fn create(cx: &Cx, Form(form_input): Form<FriendInput>) -> Result<SeeOther> {
     let validated = form_input.validate().map_err(bad_request)?;
     let friend = Friend::insert(&mut db::from_cx(cx), validated).await?;
@@ -407,6 +672,7 @@ pub async fn delete(cx: &Cx) -> Result<SeeOther> {
         .ok_or_not_found()?;
 
     Relationship::delete_for_friend(&mut db, *friend_id).await?;
+    FriendEvent::delete_for_friend(&mut db, *friend_id).await?;
     Friend::delete_by_id(&mut db, *friend_id).await?;
 
     Ok(see_other("/"))
@@ -447,6 +713,38 @@ pub async fn delete_relationship(cx: &Cx) -> Result<SeeOther> {
     }
 
     Relationship::delete_by_id(&mut db, *relationship_id).await?;
+
+    Ok(see_other(format!("/friend/{friend_id}")))
+}
+
+#[route(POST "/friend/{friend_id}/events")]
+pub async fn add_event(cx: &Cx, Form(form_input): Form<EventInput>) -> Result<SeeOther> {
+    let friend_id = path_param::<FriendId>(cx).ok_or_not_found()?;
+    let mut db = db::from_cx(cx);
+    Friend::find_by_id(&mut db, *friend_id)
+        .await?
+        .ok_or_not_found()?;
+
+    let validated = form_input.validate(*friend_id).map_err(bad_request)?;
+    FriendEvent::insert(&mut db, validated).await?;
+
+    Ok(see_other(format!("/friend/{friend_id}")))
+}
+
+#[route(POST "/friend/{friend_id}/events/{event_id}/delete")]
+pub async fn delete_event(cx: &Cx) -> Result<SeeOther> {
+    let friend_id = path_param::<FriendId>(cx).ok_or_not_found()?;
+    let event_id = path_param::<EventId>(cx).ok_or_not_found()?;
+    let mut db = db::from_cx(cx);
+
+    let event = FriendEvent::find_by_id(&mut db, *event_id)
+        .await?
+        .ok_or_not_found()?;
+    if event.friend_id != *friend_id {
+        return Err(bad_request("event does not belong to this friend").into());
+    }
+
+    FriendEvent::delete_by_id(&mut db, *event_id).await?;
 
     Ok(see_other(format!("/friend/{friend_id}")))
 }

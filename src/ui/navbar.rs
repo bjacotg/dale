@@ -10,12 +10,11 @@ use crate::{
         NavigationMenuLinkVariant, navigation_menu, navigation_menu_item, navigation_menu_link,
         navigation_menu_link_variants, navigation_menu_list,
     },
-    ui::{new_friend_form::new_friend_form, search::search},
+    ui::search::search,
 };
 
 #[component]
 pub async fn navbar(cx: &Cx, child: Child<'_>) -> Result<impl View> {
-    let new_friend_active = signal(cx, || false);
     let search_active = signal(cx, || false);
 
     Ok(view! {
@@ -23,7 +22,6 @@ pub async fn navbar(cx: &Cx, child: Child<'_>) -> Result<impl View> {
             @keydown=$(move |e: Event| {
                 if e.key == "Escape" {
                     search_active.set(false);
-                    new_friend_active.set(false);
                 }
             })
         >
@@ -39,15 +37,25 @@ pub async fn navbar(cx: &Cx, child: Child<'_>) -> Result<impl View> {
                             )
                         )
                         navigation_menu_item(
-                            <button
-                                type="button"
-                                class=(navigation_menu_link_variants(
-                                    NavigationMenuLinkVariant::Trigger,
-                                ))
-                                @click=$(|_e: Event| new_friend_active.set(true))
-                            >
-                                "New"
-                            </button>
+                            navigation_menu_link(
+                                variant: NavigationMenuLinkVariant::Trigger,
+                                attrs: attributes! { href="/events" },
+                                "Events"
+                            )
+                        )
+                        navigation_menu_item(
+                            navigation_menu_link(
+                                variant: NavigationMenuLinkVariant::Trigger,
+                                attrs: attributes! { href="/friends/new" },
+                                "New friend"
+                            )
+                        )
+                        navigation_menu_item(
+                            navigation_menu_link(
+                                variant: NavigationMenuLinkVariant::Trigger,
+                                attrs: attributes! { href="/events/new" },
+                                "New event"
+                            )
                         )
                         navigation_menu_item(
                             <button
@@ -63,7 +71,6 @@ pub async fn navbar(cx: &Cx, child: Child<'_>) -> Result<impl View> {
                     )
                 )
             </header>
-            new_friend_form(active_signal: new_friend_active.clone())
             search(active_signal: search_active.clone())
             <main class="mx-auto max-w-5xl p-6">(child)</main>
         </div>

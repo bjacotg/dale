@@ -20,7 +20,7 @@ use topcoat::context::{Cx, app_context};
 
 use crate::{
     config::DatabaseConfig,
-    models::{friend::Friend, relationship::Relationship},
+    models::{event::FriendEvent, friend::Friend, relationship::Relationship},
 };
 
 pub const DEFAULT_DATABASE_URL: &str = "sqlite::memory:";
@@ -95,6 +95,28 @@ async fn seed_dev_data(db: &mut Db) -> toasty::Result<()> {
             friend_b_id: peter.id,
             kind: "Colleague",
             notes: "",
+        })
+        .exec(db)
+        .await?;
+
+        toasty::create!(FriendEvent {
+            friend_id: bastien.id,
+            title: "Coffee catch-up",
+            date: date(2026, 12, 4),
+            kind: "Meeting",
+            recurring: false,
+            notes: "Talk about Rust and Dale.",
+        })
+        .exec(db)
+        .await?;
+
+        toasty::create!(FriendEvent {
+            friend_id: georges.id,
+            title: "Classiest day anniversary",
+            date: date(1993, 12, 12),
+            kind: "Anniversary",
+            recurring: true,
+            notes: "Send a classy card.",
         })
         .exec(db)
         .await?;
