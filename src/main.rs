@@ -17,6 +17,7 @@
 #[allow(dead_code)]
 mod components;
 mod config;
+mod dates;
 mod db;
 mod models;
 mod pages;

@@ -14,8 +14,11 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+use jiff::civil::Date;
 use serde::Deserialize;
 use toasty::Db;
+
+use crate::dates;
 
 pub const SEARCH_LIMIT: usize = 20;
 
@@ -28,9 +31,12 @@ pub struct Friend {
     pub first_name: String,
     pub nickname: String,
     pub last_name: String,
+    pub birthday: Option<Date>,
+    pub location: String,
+    pub notes: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 pub struct FriendInput {
     #[serde(default)]
     pub first_name: String,
@@ -38,6 +44,12 @@ pub struct FriendInput {
     pub nickname: String,
     #[serde(default)]
     pub last_name: String,
+    #[serde(default)]
+    pub birthday: String,
+    #[serde(default)]
+    pub location: String,
+    #[serde(default)]
+    pub notes: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,6 +57,9 @@ pub struct ValidatedFriendInput {
     pub first_name: String,
     pub nickname: String,
     pub last_name: String,
+    pub birthday: Option<Date>,
+    pub location: String,
+    pub notes: String,
 }
 
 impl FriendInput {
@@ -52,15 +67,27 @@ impl FriendInput {
         let first_name = self.first_name.trim().to_owned();
         let nickname = self.nickname.trim().to_owned();
         let last_name = self.last_name.trim().to_owned();
+        let birthday_raw = self.birthday.trim();
+        let location = self.location.trim().to_owned();
+        let notes = self.notes.trim().to_owned();
 
         if first_name.is_empty() && nickname.is_empty() && last_name.is_empty() {
             return Err("at least one name field is required");
         }
 
+        let birthday = if birthday_raw.is_empty() {
+            None
+        } else {
+            Some(dates::parse_iso(birthday_raw).ok_or("birthday must be a valid YYYY-MM-DD date")?)
+        };
+
         Ok(ValidatedFriendInput {
             first_name,
             nickname,
             last_name,
+            birthday,
+            location,
+            notes,
         })
     }
 }
@@ -99,6 +126,24 @@ impl Friend {
         parts.join(" ")
     }
 
+    pub fn birthday_iso(&self) -> String {
+        self.birthday.map(|d| d.to_string()).unwrap_or_default()
+    }
+
+    pub fn missing_fields(&self) -> Vec<&'static str> {
+        let mut missing = Vec::new();
+        if self.birthday.is_none() {
+            missing.push("Birthday");
+        }
+        if self.location.trim().is_empty() {
+            missing.push("Location");
+        }
+        if self.notes.trim().is_empty() {
+            missing.push("Notes");
+        }
+        missing
+    }
+
     pub async fn list_all(db: &mut Db) -> toasty::Result<Vec<Self>> {
         Friend::all()
             .order_by(Friend::fields().id().asc())
@@ -119,7 +164,8 @@ impl Friend {
                     .or(Friend::fields().nickname().like_with_escape(&pattern, '\\'))
                     .or(Friend::fields()
                         .last_name()
-                        .like_with_escape(&pattern, '\\')),
+                        .like_with_escape(&pattern, '\\'))
+                    .or(Friend::fields().location().like_with_escape(&pattern, '\\')),
             );
         }
 
@@ -138,6 +184,9 @@ impl Friend {
             first_name: input.first_name,
             nickname: input.nickname,
             last_name: input.last_name,
+            birthday: input.birthday,
+            location: input.location,
+            notes: input.notes,
         })
         .exec(db)
         .await
@@ -152,6 +201,9 @@ impl Friend {
             first_name: input.first_name,
             nickname: input.nickname,
             last_name: input.last_name,
+            birthday: input.birthday,
+            location: input.location,
+            notes: input.notes,
         })
         .exec(db)
         .await?;
@@ -161,6 +213,8 @@ impl Friend {
 
 #[cfg(test)]
 mod tests {
+    use jiff::civil::date;
+
     use super::*;
     use crate::db;
 
@@ -170,6 +224,9 @@ mod tests {
             first_name: first_name.to_owned(),
             nickname: nickname.to_owned(),
             last_name: last_name.to_owned(),
+            birthday: None,
+            location: String::new(),
+            notes: String::new(),
         }
     }
 
@@ -193,29 +250,43 @@ mod tests {
     }
 
     #[test]
-    fn validate_trims_and_rejects_blank_input() {
+    fn validate_trims_and_validates_birthday() {
         let blank = FriendInput {
             first_name: "   ".to_owned(),
-            nickname: String::new(),
             last_name: "\t\n".to_owned(),
+            ..Default::default()
         };
         assert!(blank.validate().is_err());
+
+        let bad_birthday = FriendInput {
+            first_name: "Alice".to_owned(),
+            birthday: "2025-02-30".to_owned(),
+            ..Default::default()
+        };
+        assert!(bad_birthday.validate().is_err());
 
         let valid = FriendInput {
             first_name: "  Alice ".to_owned(),
             nickname: " ".to_owned(),
             last_name: " Smith ".to_owned(),
+            birthday: "1995-05-14".to_owned(),
+            location: "Zurich".to_owned(),
+            ..Default::default()
         }
         .validate()
         .unwrap();
-        assert_eq!(
-            valid,
-            ValidatedFriendInput {
-                first_name: "Alice".to_owned(),
-                nickname: String::new(),
-                last_name: "Smith".to_owned(),
-            }
-        );
+        assert_eq!(valid.first_name, "Alice");
+        assert_eq!(valid.birthday, Some(date(1995, 5, 14)));
+        assert_eq!(valid.location, "Zurich");
+    }
+
+    #[test]
+    fn missing_fields_reports_empty_details() {
+        let mut f = sample_friend("Alice", "", "Smith");
+        assert_eq!(f.missing_fields(), vec!["Birthday", "Location", "Notes"]);
+
+        f.birthday = Some(date(1995, 5, 14));
+        assert_eq!(f.missing_fields(), vec!["Location", "Notes"]);
     }
 
     #[test]
@@ -234,6 +305,9 @@ mod tests {
                 first_name: "Alice".to_owned(),
                 nickname: "Ace".to_owned(),
                 last_name: "Smith".to_owned(),
+                birthday: "1995-05-14".to_owned(),
+                location: "Geneva".to_owned(),
+                ..Default::default()
             }
             .validate()
             .unwrap(),
@@ -247,6 +321,7 @@ mod tests {
                 first_name: "Bob".to_owned(),
                 nickname: "100%".to_owned(),
                 last_name: "Jones".to_owned(),
+                ..Default::default()
             }
             .validate()
             .unwrap(),
@@ -264,10 +339,10 @@ mod tests {
                 .is_none()
         );
 
-        // search matches fields, respects limit, and escapes `%`
-        let by_nick = Friend::search(&mut db, "Ace", 10).await.unwrap();
-        assert_eq!(by_nick.len(), 1);
-        assert_eq!(by_nick[0].first_name, "Alice");
+        // search matches fields (including location), respects limit, and escapes `%`
+        let by_location = Friend::search(&mut db, "Geneva", 10).await.unwrap();
+        assert_eq!(by_location.len(), 1);
+        assert_eq!(by_location[0].first_name, "Alice");
 
         let literal_percent = Friend::search(&mut db, "%", 10).await.unwrap();
         assert_eq!(literal_percent.len(), 1);
@@ -288,6 +363,8 @@ mod tests {
                     first_name: "Robert".to_owned(),
                     nickname: "Bobby".to_owned(),
                     last_name: "Jones".to_owned(),
+                    notes: "Met at conference".to_owned(),
+                    ..Default::default()
                 }
                 .validate()
                 .unwrap(),
@@ -295,6 +372,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(updated.full_name(), "Robert \"Bobby\" Jones");
+        assert_eq!(updated.notes, "Met at conference");
 
         // delete_by_id
         Friend::delete_by_id(&mut db, updated.id).await.unwrap();

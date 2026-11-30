@@ -14,6 +14,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+use jiff::civil::date;
 use toasty::Db;
 use topcoat::context::{Cx, app_context};
 
@@ -42,16 +43,33 @@ pub async fn connect_with_config(cfg: &DatabaseConfig) -> toasty::Result<Db> {
 
 async fn seed_dev_data(db: &mut Db) -> toasty::Result<()> {
     let samples = [
-        ("Bastien", "BJG", "Jacot-Guillarmod"),
-        ("Georges", "LHLPCDM", "Abitbol"),
-        ("Peter", "et", "Steven"),
+        (
+            "Bastien",
+            "BJG",
+            "Jacot-Guillarmod",
+            Some(date(1994, 12, 8)),
+            "Geneva",
+            "Likes Rust and self-hosting.",
+        ),
+        (
+            "Georges",
+            "LHLPCDM",
+            "Abitbol",
+            Some(date(1960, 12, 15)),
+            "Atoll de Pom Pom Galli",
+            "L'homme le plus classe du monde.",
+        ),
+        ("Peter", "et", "Steven", None, "", ""),
     ];
 
-    for (first_name, nickname, last_name) in samples {
+    for (first_name, nickname, last_name, birthday, location, notes) in samples {
         toasty::create!(Friend {
             first_name,
             nickname,
             last_name,
+            birthday,
+            location,
+            notes,
         })
         .exec(db)
         .await?;

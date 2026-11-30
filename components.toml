@@ -8,6 +8,10 @@ registry = "topcoat"
 hash = "sha256:5e370e648fef95d78c8b048d99be7f7d79fd82132f8c9cc1ce854d3b73024137"
 file = "styles.css"
 
+[registries.topcoat.components.badge]
+hash = "sha256:bf27385418a098c0003e7acebd2a94aa0d49795bb6ec6d685428da287037fea9"
+file = "src/components/badge.rs"
+
 [registries.topcoat.components.button]
 hash = "sha256:1b40f815a96997b28f35b8f385f5849d86ca53ba47fb752a3e795bfc24c3a55d"
 file = "src/components/button.rs"
@@ -35,3 +39,7 @@ file = "src/components/label.rs"
 [registries.topcoat.components.navigation_menu]
 hash = "sha256:4c9588bc122afb16de5d31674cd3d1b7fb07772759ff847d708139fcf58d0972"
 file = "src/components/navigation_menu.rs"
+
+[registries.topcoat.components.textarea]
+hash = "sha256:2187e350ae708cc9fcf9935773dfc354ee740032a2a8893a4aa0d5ffbb432527"
+file = "src/components/textarea.rs"

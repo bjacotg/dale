@@ -12,6 +12,7 @@ use topcoat::{
 
 use crate::{
     components::{
+        badge::{BadgeVariant, badge},
         button::{ButtonSize, ButtonVariant, button, button_variants},
         card::{card, card_content, card_description, card_footer, card_header, card_title},
         dialog::{
@@ -19,7 +20,9 @@ use crate::{
         },
         field,
         input::input,
+        textarea::textarea,
     },
+    dates::{self, format_countdown},
     db,
     models::friend::{Friend, FriendInput},
 };
@@ -38,8 +41,19 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
     let first_name_id = element_id(cx);
     let nickname_id = element_id(cx);
     let last_name_id = element_id(cx);
+    let birthday_id = element_id(cx);
+    let location_id = element_id(cx);
+    let notes_id = element_id(cx);
     let delete_title_id = element_id(cx);
+
     let full_name = friend.full_name();
+    let birthday_value = friend.birthday_iso();
+    let today = dates::today();
+    let birthday_badge = friend.birthday.and_then(|bday| {
+        dates::days_until_next(bday, today, true)
+            .map(|days| format!("Birthday: {bday} ({})", format_countdown(days)))
+    });
+    let missing_fields = friend.missing_fields();
 
     Ok(view! {
         <div
@@ -61,7 +75,20 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
 
             card(
                 card_header(
-                    card_title((&full_name))
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        card_title((&full_name))
+                        <div class="flex flex-wrap items-center gap-2">
+                            if let Some(label) = birthday_badge {
+                                badge(variant: BadgeVariant::Secondary, (label))
+                            }
+                            if !missing_fields.is_empty() {
+                                badge(
+                                    variant: BadgeVariant::Outline,
+                                    (format!("{} missing", missing_fields.len()))
+                                )
+                            }
+                        </div>
+                    </div>
                     card_description("Update details or remove this friend.")
                 )
                 card_content(
@@ -71,46 +98,93 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
                         action=(format!("/friend/{}/edit", friend.id))
                     >
                         field::field_group(
+                            <div class="grid gap-4 sm:grid-cols-3">
+                                field::field(
+                                    field::field_label(
+                                        attrs: attributes! { for=(&first_name_id) },
+                                        "First name"
+                                    )
+                                    input(
+                                        attrs: attributes! {
+                                            id=(&first_name_id)
+                                            name="first_name"
+                                            type="text"
+                                            value=(&friend.first_name)
+                                        }
+                                    )
+                                )
+                                field::field(
+                                    field::field_label(
+                                        attrs: attributes! { for=(&nickname_id) },
+                                        "Nickname"
+                                    )
+                                    input(
+                                        attrs: attributes! {
+                                            id=(&nickname_id)
+                                            name="nickname"
+                                            type="text"
+                                            value=(&friend.nickname)
+                                        }
+                                    )
+                                )
+                                field::field(
+                                    field::field_label(
+                                        attrs: attributes! { for=(&last_name_id) },
+                                        "Last name"
+                                    )
+                                    input(
+                                        attrs: attributes! {
+                                            id=(&last_name_id)
+                                            name="last_name"
+                                            type="text"
+                                            value=(&friend.last_name)
+                                        }
+                                    )
+                                )
+                            </div>
+                            <div class="grid gap-4 sm:grid-cols-2">
+                                field::field(
+                                    field::field_label(
+                                        attrs: attributes! { for=(&birthday_id) },
+                                        "Birthday"
+                                    )
+                                    input(
+                                        attrs: attributes! {
+                                            id=(&birthday_id)
+                                            name="birthday"
+                                            type="date"
+                                            value=(&birthday_value)
+                                        }
+                                    )
+                                )
+                                field::field(
+                                    field::field_label(
+                                        attrs: attributes! { for=(&location_id) },
+                                        "Location"
+                                    )
+                                    input(
+                                        attrs: attributes! {
+                                            id=(&location_id)
+                                            name="location"
+                                            type="text"
+                                            placeholder="City, Country"
+                                            value=(&friend.location)
+                                        }
+                                    )
+                                )
+                            </div>
                             field::field(
                                 field::field_label(
-                                    attrs: attributes! { for=(&first_name_id) },
-                                    "First name"
+                                    attrs: attributes! { for=(&notes_id) },
+                                    "Notes"
                                 )
-                                input(
+                                textarea(
                                     attrs: attributes! {
-                                        id=(&first_name_id)
-                                        name="first_name"
-                                        type="text"
-                                        value=(&friend.first_name)
-                                    }
-                                )
-                            )
-                            field::field(
-                                field::field_label(
-                                    attrs: attributes! { for=(&nickname_id) },
-                                    "Nickname"
-                                )
-                                input(
-                                    attrs: attributes! {
-                                        id=(&nickname_id)
-                                        name="nickname"
-                                        type="text"
-                                        value=(&friend.nickname)
-                                    }
-                                )
-                            )
-                            field::field(
-                                field::field_label(
-                                    attrs: attributes! { for=(&last_name_id) },
-                                    "Last name"
-                                )
-                                input(
-                                    attrs: attributes! {
-                                        id=(&last_name_id)
-                                        name="last_name"
-                                        type="text"
-                                        value=(&friend.last_name)
-                                    }
+                                        id=(&notes_id)
+                                        name="notes"
+                                        placeholder="How you met, interests, gift ideas..."
+                                    },
+                                    (&friend.notes)
                                 )
                             )
                         )
