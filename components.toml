@@ -40,6 +40,10 @@ file = "src/components/label.rs"
 hash = "sha256:4c9588bc122afb16de5d31674cd3d1b7fb07772759ff847d708139fcf58d0972"
 file = "src/components/navigation_menu.rs"
 
+[registries.topcoat.components.select]
+hash = "sha256:044fb72b888ef18e16ed17feeb495010f9aaad8fde8b0933ff750e66d612c9ff"
+file = "src/components/select.rs"
+
 [registries.topcoat.components.textarea]
 hash = "sha256:2187e350ae708cc9fcf9935773dfc354ee740032a2a8893a4aa0d5ffbb432527"
 file = "src/components/textarea.rs"

@@ -20,21 +20,33 @@ use crate::{
         },
         field,
         input::input,
+        select::select,
         textarea::textarea,
     },
     dates::{self, format_countdown},
     db,
-    models::friend::{Friend, FriendInput},
+    models::{
+        friend::{Friend, FriendInput},
+        relationship::{RELATIONSHIP_KINDS, Relationship, RelationshipInput},
+    },
 };
 
 path_param!(friend_id: u64);
+path_param!(relationship_id: u64);
 
 #[page("/friend/{friend_id}")]
 pub async fn show(cx: &Cx) -> Result<impl View> {
     let friend_id = path_param::<FriendId>(cx).ok_or_not_found()?;
-    let friend = Friend::find_by_id(&mut db::from_cx(cx), *friend_id)
+    let mut db = db::from_cx(cx);
+    let friend = Friend::find_by_id(&mut db, *friend_id)
         .await?
         .ok_or_not_found()?;
+    let relationships = Relationship::for_friend(&mut db, friend.id).await?;
+    let other_friends: Vec<Friend> = Friend::list_all(&mut db)
+        .await?
+        .into_iter()
+        .filter(|other| other.id != friend.id)
+        .collect();
 
     let confirm_delete = signal(cx, || false);
     let edit_form = element_id(cx);
@@ -44,6 +56,9 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
     let birthday_id = element_id(cx);
     let location_id = element_id(cx);
     let notes_id = element_id(cx);
+    let rel_friend_id = element_id(cx);
+    let rel_kind_id = element_id(cx);
+    let rel_notes_id = element_id(cx);
     let delete_title_id = element_id(cx);
 
     let full_name = friend.full_name();
@@ -208,6 +223,120 @@ pub async fn show(cx: &Cx) -> Result<impl View> {
                 )
             )
 
+            card(
+                card_header(
+                    card_title("Relationships")
+                    card_description(
+                        "Track how this friend connects to other people in Dale."
+                    )
+                )
+                card_content(
+                    attrs: attributes! { class="flex flex-col gap-4" },
+                    if relationships.is_empty() {
+                        <p class="text-sm text-muted-foreground">
+                            "No relationships recorded yet."
+                        </p>
+                    } else {
+                        <div class="flex flex-col gap-2">
+                            for rel in relationships {
+                                <div
+                                    class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border px-3 py-2"
+                                >
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <a
+                                            href=(format!("/friend/{}", rel.other_friend.id))
+                                            class="text-sm font-medium hover:underline"
+                                        >
+                                            (rel.other_friend.full_name())
+                                        </a>
+                                        badge(variant: BadgeVariant::Secondary, (rel.label))
+                                        if !rel.notes.is_empty() {
+                                            <span class="text-xs text-muted-foreground">
+                                                (rel.notes)
+                                            </span>
+                                        }
+                                    </div>
+                                    <form
+                                        method="post"
+                                        action=(format!(
+                                            "/friend/{}/relationships/{}/delete",
+                                            friend.id,
+                                            rel.id,
+                                        ))
+                                    >
+                                        button(
+                                            variant: ButtonVariant::Ghost,
+                                            size: ButtonSize::Sm,
+                                            attrs: attributes! { type="submit" },
+                                            "Remove"
+                                        )
+                                    </form>
+                                </div>
+                            }
+                        </div>
+                    }
+
+                    if !other_friends.is_empty() {
+                        <form
+                            method="post"
+                            action=(format!("/friend/{}/relationships", friend.id))
+                            class="border-t border-border pt-4"
+                        >
+                            <div class="grid gap-3 sm:grid-cols-3">
+                                field::field(
+                                    field::field_label(
+                                        attrs: attributes! { for=(&rel_friend_id) },
+                                        "Person"
+                                    )
+                                    select(
+                                        attrs: attributes! { id=(&rel_friend_id) name="other_friend_id" },
+                                        for other in other_friends {
+                                            <option value=(other.id.to_string())>
+                                                (other.full_name())
+                                            </option>
+                                        }
+                                    )
+                                )
+                                field::field(
+                                    field::field_label(
+                                        attrs: attributes! { for=(&rel_kind_id) },
+                                        "Relationship"
+                                    )
+                                    select(
+                                        attrs: attributes! { id=(&rel_kind_id) name="kind" },
+                                        for kind in RELATIONSHIP_KINDS {
+                                            <option value=(*kind)>(*kind)</option>
+                                        }
+                                    )
+                                )
+                                field::field(
+                                    field::field_label(
+                                        attrs: attributes! { for=(&rel_notes_id) },
+                                        "Note"
+                                    )
+                                    input(
+                                        attrs: attributes! {
+                                            id=(&rel_notes_id)
+                                            name="notes"
+                                            type="text"
+                                            placeholder="Optional context"
+                                        }
+                                    )
+                                )
+                            </div>
+                            <div class="mt-3 flex justify-end">
+                                button(
+                                    variant: ButtonVariant::Secondary,
+                                    size: ButtonSize::Sm,
+                                    attrs: attributes! { type="submit" },
+                                    "Add relationship"
+                                )
+                            </div>
+                        </form>
+                    }
+                )
+            )
+
             dialog(
                 open: $(confirm_delete.get()),
                 attrs: attributes! { aria-labelledby=(&delete_title_id) },
@@ -277,7 +406,47 @@ pub async fn delete(cx: &Cx) -> Result<SeeOther> {
         .await?
         .ok_or_not_found()?;
 
+    Relationship::delete_for_friend(&mut db, *friend_id).await?;
     Friend::delete_by_id(&mut db, *friend_id).await?;
 
     Ok(see_other("/"))
+}
+
+#[route(POST "/friend/{friend_id}/relationships")]
+pub async fn add_relationship(
+    cx: &Cx,
+    Form(form_input): Form<RelationshipInput>,
+) -> Result<SeeOther> {
+    let friend_id = path_param::<FriendId>(cx).ok_or_not_found()?;
+    let mut db = db::from_cx(cx);
+    Friend::find_by_id(&mut db, *friend_id)
+        .await?
+        .ok_or_not_found()?;
+
+    let validated = form_input.validate(*friend_id).map_err(bad_request)?;
+    Friend::find_by_id(&mut db, validated.friend_b_id)
+        .await?
+        .ok_or_not_found()?;
+
+    Relationship::insert(&mut db, validated).await?;
+
+    Ok(see_other(format!("/friend/{friend_id}")))
+}
+
+#[route(POST "/friend/{friend_id}/relationships/{relationship_id}/delete")]
+pub async fn delete_relationship(cx: &Cx) -> Result<SeeOther> {
+    let friend_id = path_param::<FriendId>(cx).ok_or_not_found()?;
+    let relationship_id = path_param::<RelationshipId>(cx).ok_or_not_found()?;
+    let mut db = db::from_cx(cx);
+
+    let rel = Relationship::find_by_id(&mut db, *relationship_id)
+        .await?
+        .ok_or_not_found()?;
+    if rel.friend_a_id != *friend_id && rel.friend_b_id != *friend_id {
+        return Err(bad_request("relationship does not belong to this friend").into());
+    }
+
+    Relationship::delete_by_id(&mut db, *relationship_id).await?;
+
+    Ok(see_other(format!("/friend/{friend_id}")))
 }

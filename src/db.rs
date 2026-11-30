@@ -18,7 +18,10 @@ use jiff::civil::date;
 use toasty::Db;
 use topcoat::context::{Cx, app_context};
 
-use crate::{config::DatabaseConfig, models::friend::Friend};
+use crate::{
+    config::DatabaseConfig,
+    models::{friend::Friend, relationship::Relationship},
+};
 
 pub const DEFAULT_DATABASE_URL: &str = "sqlite::memory:";
 
@@ -62,14 +65,36 @@ async fn seed_dev_data(db: &mut Db) -> toasty::Result<()> {
         ("Peter", "et", "Steven", None, "", ""),
     ];
 
+    let mut created = Vec::with_capacity(samples.len());
     for (first_name, nickname, last_name, birthday, location, notes) in samples {
-        toasty::create!(Friend {
+        let friend = toasty::create!(Friend {
             first_name,
             nickname,
             last_name,
             birthday,
             location,
             notes,
+        })
+        .exec(db)
+        .await?;
+        created.push(friend);
+    }
+
+    if let [bastien, georges, peter] = created.as_slice() {
+        toasty::create!(Relationship {
+            friend_a_id: bastien.id,
+            friend_b_id: georges.id,
+            kind: "Friend",
+            notes: "Met at the movies",
+        })
+        .exec(db)
+        .await?;
+
+        toasty::create!(Relationship {
+            friend_a_id: georges.id,
+            friend_b_id: peter.id,
+            kind: "Colleague",
+            notes: "",
         })
         .exec(db)
         .await?;
