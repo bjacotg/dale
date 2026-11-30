@@ -99,6 +99,13 @@ impl Friend {
         parts.join(" ")
     }
 
+    pub async fn list_all(db: &mut Db) -> toasty::Result<Vec<Self>> {
+        Friend::all()
+            .order_by(Friend::fields().id().asc())
+            .exec(db)
+            .await
+    }
+
     pub async fn search(db: &mut Db, query: &str, limit: usize) -> toasty::Result<Vec<Self>> {
         let trimmed = query.trim();
         let mut stmt = Friend::all();
@@ -134,5 +141,20 @@ impl Friend {
         })
         .exec(db)
         .await
+    }
+
+    pub async fn update_fields(
+        mut self,
+        db: &mut Db,
+        input: ValidatedFriendInput,
+    ) -> toasty::Result<Self> {
+        toasty::update!(self {
+            first_name: input.first_name,
+            nickname: input.nickname,
+            last_name: input.last_name,
+        })
+        .exec(db)
+        .await?;
+        Ok(self)
     }
 }
